@@ -53,6 +53,7 @@
   .route a, .route button { flex:1; border-radius:9px; padding:9px 6px; font-weight:700; font-size:13px; text-align:center;
            text-decoration:none; cursor:pointer; border:1px solid var(--ligne); background:#0f1a2e; color:var(--texte) }
   .route a:hover, .route button:hover { border-color:var(--or) }
+  .adr { font-size:14.5px; font-weight:700; color:var(--texte); margin:4px 0 2px }
   .coords { font:12px ui-monospace, Consolas, monospace; color:var(--gris); margin-top:6px }
   #carte { height:100% }
   .leaflet-tile { filter:grayscale(.35) brightness(.75) contrast(1.05) }
@@ -127,6 +128,38 @@ const duree = (iso) => {
   const s = Math.max(0, Math.floor((Date.now() - new Date(iso)) / 1000));
   return Math.floor(s / 60) + ' min ' + String(s % 60).padStart(2, '0') + ' s';
 };
+// Adresse écrite (OpenStreetMap / Nominatim). Une demande au plus toutes les
+// 1,2 s (règle du service), mise en cache par point arrondi à ~10 m, et
+// redemandée seulement si la personne a bougé.
+const adresses = new Map();
+const fileAdr = [];
+let adrEnCours = false;
+const cleAdr = (lat, lng) => (+lat).toFixed(4) + ',' + (+lng).toFixed(4);
+function demandeAdresse(lat, lng) {
+  const k = cleAdr(lat, lng);
+  if (adresses.has(k) || fileAdr.includes(k)) return;
+  fileAdr.push(k);
+  if (!adrEnCours) traiteAdr();
+}
+async function traiteAdr() {
+  adrEnCours = true;
+  while (fileAdr.length) {
+    const k = fileAdr.shift();
+    const [lat, lng] = k.split(',');
+    try {
+      const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&addressdetails=1&accept-language=fr&lat=${lat}&lon=${lng}`);
+      const j = await r.json();
+      const a = j.address || {};
+      const rue = [a.road || a.pedestrian || a.footway || a.square || a.place, a.house_number].filter(Boolean).join(' ');
+      const ville = [a.postcode, a.village || a.town || a.city || a.suburb].filter(Boolean).join(' ');
+      adresses.set(k, [rue, ville].filter(Boolean).join(', ') || j.display_name || '');
+    } catch { adresses.set(k, ''); }
+    dessine();
+    await new Promise((ok) => setTimeout(ok, 1200));
+  }
+  adrEnCours = false;
+}
+const adresseDe = (a) => (a.lat != null && a.lng != null) ? adresses.get(cleAdr(a.lat, a.lng)) : undefined;
 const heure = (iso) => new Date(iso).toLocaleTimeString('fr-BE', { hour: '2-digit', minute: '2-digit' });
 
 function bip() {
@@ -162,10 +195,13 @@ function dessine() {
           <a href="https://waze.com/ul?ll=${ll}&navigate=yes" target="_blank" rel="noopener">🚓 Waze</a>
           <button type="button" data-copier="${ll}">📋 Coordonnées</button>
         </div><div class="coords">GPS : ${ll}</div>` : '';
+      if (ll) demandeAdresse(a.lat, a.lng);
+      const adr = adresseDe(a);
+      const adrTxt = ll ? `<div class="adr">📍 ${adr === undefined ? 'Recherche de l’adresse…' : adr ? echappe(adr) : 'Adresse introuvable (voir GPS)'}</div>` : '';
       return `<div class="carte ${prise ? 'prise' : ''} ${choisie === a.alert_id ? 'sel' : ''}" data-id="${a.alert_id}">
         <div class="haut"><span class="nom">${echappe(a.first_name)} ${echappe(a.last_name)}</span>
           <span class="depuis" data-t="${a.started_at}">${duree(a.started_at)}</span></div>
-        <a class="tel" href="tel:${echappe(a.phone)}">${echappe(a.phone)}</a><br>${motif}
+        <a class="tel" href="tel:${echappe(a.phone)}">${echappe(a.phone)}</a><br>${motif}${adrTxt}
         <div class="qui">${qui}<br>${procheTxt}</div>
         <div class="pos">${pos} · alerte lancée à ${heure(a.started_at)}</div>
         <div class="actions">
