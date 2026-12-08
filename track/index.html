@@ -74,6 +74,12 @@
       <button id="goBtn" class="cta">J'INTERVIENS</button>
     </div>
 
+    <!-- Service police (pilote commune) : visible seulement si la personne est inscrite -->
+    <div id="policeBox" style="display:none;margin-top:10px">
+      <div id="policeMsg" class="banner ended" style="display:none"></div>
+      <button id="policeBtn" class="cta ghost" style="color:var(--danger,#D94D47);border-color:var(--danger,#D94D47)">PRÉVENIR LA POLICE</button>
+    </div>
+
     <a class="cta" id="routeBtn" href="#" target="_blank" rel="noopener" style="opacity:.4;pointer-events:none">🚗 ITINÉRAIRE EN VOITURE</a>
     <a class="cta ghost" id="callBtn" href="tel:112">APPELER LE 112</a>
 
@@ -229,6 +235,35 @@
       });
       refreshResponders();
       setInterval(refreshResponders, 5000);
+
+      // « Prévenir la police » : seulement si la personne a activé le service
+      // police de sa commune. Caché si le serveur ne connaît pas la fonction.
+      async function refreshPolice() {
+        const { data, error } = await supabase.rpc('police_state_by_token', { p_token: token });
+        const row = !error && data && data[0];
+        const open = alert.status === 'active' && new Date(alert.expires_at) > new Date();
+        if (!row || !row.enrolled || !open) { $('policeBox').style.display = 'none'; return; }
+        $('policeBox').style.display = 'block';
+        const msg = row.taken ? '✓ ' + row.org_name + " a pris l'alerte en charge."
+          : row.escalated ? 'Alerte transmise à ' + row.org_name + '. En attente de prise en charge.' : '';
+        $('policeMsg').textContent = msg;
+        $('policeMsg').style.display = msg ? 'block' : 'none';
+        $('policeBtn').style.display = row.escalated ? 'none' : 'block';
+      }
+      $('policeBtn').addEventListener('click', async () => {
+        if (!confirm("Prévenir la police ? L'alerte et la position apparaîtront sur leur écran. En danger immédiat, appelez aussi le 112.")) return;
+        $('policeBtn').disabled = true;
+        const { data, error } = await supabase.rpc('escalate_to_police_by_token', { p_token: token });
+        $('policeBtn').disabled = false;
+        if (error || data !== 'ok') {
+          $('policeMsg').textContent = 'Envoi impossible. Réessayez.';
+          $('policeMsg').style.display = 'block';
+          return;
+        }
+        refreshPolice();
+      });
+      refreshPolice();
+      setInterval(refreshPolice, 5000);
 
       // Copier les coordonnées dans le presse-papiers
       $('copyBtn').addEventListener('click', async () => {

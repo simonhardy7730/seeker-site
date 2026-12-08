@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Seeker · Écran police</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  :root { --nuit:#0b1220; --panneau:#111a2e; --ligne:#24314d; --or:#e4c77a; --or2:#c9a961; --texte:#eef1f6;
+          --gris:#9aa5ba; --rouge:#e25c5c; --vert:#4cc38a; --orange:#f0a040 }
+  * { box-sizing:border-box }
+  [hidden] { display:none !important }
+  html, body { margin:0; height:100%; background:var(--nuit); color:var(--texte);
+               font-family:"Segoe UI", system-ui, Arial, sans-serif }
+  header { height:64px; display:flex; align-items:center; gap:14px; padding:0 22px;
+           border-bottom:1px solid var(--ligne); background:#0d1526 }
+  header .s { width:38px; height:38px; border:2px solid var(--or2); border-radius:50%; display:grid; place-items:center;
+              font:italic 22px Georgia, serif; color:var(--or) }
+  header h1 { font:600 19px Georgia, serif; margin:0 }
+  header .org { color:var(--or); font-size:14px }
+  header .droite { margin-left:auto; display:flex; gap:16px; align-items:center; color:var(--gris); font-size:13px }
+  .pastille { display:inline-flex; align-items:center; gap:7px }
+  .pastille i { width:9px; height:9px; border-radius:50%; background:var(--vert); box-shadow:0 0 8px var(--vert) }
+  .demo { background:var(--orange); color:#1b1200; font-weight:700; padding:3px 9px; border-radius:20px; font-size:12px }
+  button.lien { background:none; border:1px solid var(--ligne); color:var(--gris); padding:6px 12px; border-radius:8px; cursor:pointer }
+  main { display:grid; grid-template-columns:420px 1fr; height:calc(100% - 64px) }
+  #liste { overflow:auto; padding:16px; border-right:1px solid var(--ligne) }
+  #liste h2 { font-size:13px; letter-spacing:1.5px; color:var(--gris); margin:4px 4px 12px; font-weight:600 }
+  .vide { color:var(--gris); padding:40px 16px; text-align:center; line-height:1.6 }
+  .carte { background:var(--panneau); border:1px solid var(--ligne); border-left:5px solid var(--rouge);
+           border-radius:12px; padding:14px 16px; margin-bottom:12px; cursor:pointer }
+  .carte.prise { border-left-color:var(--vert) }
+  .carte.sel { outline:2px solid var(--or2) }
+  .carte .haut { display:flex; justify-content:space-between; align-items:baseline }
+  .carte .nom { font-size:18px; font-weight:700 }
+  .carte .depuis { color:var(--rouge); font-weight:700; font-variant-numeric:tabular-nums }
+  .carte.prise .depuis { color:var(--vert) }
+  .carte .tel { color:var(--or); text-decoration:none; font-size:15px }
+  .motif { display:inline-block; margin:8px 0 6px; font-size:12.5px; padding:4px 9px; border-radius:6px;
+           background:rgba(226,92,92,.15); color:#ffb4b4 }
+  .motif.proche { background:rgba(240,160,64,.15); color:#ffd08a }
+  .qui { font-size:13.5px; color:var(--gris); margin:6px 0 10px }
+  .qui b { color:var(--texte) }
+  .qui .p { color:var(--vert); font-weight:700 }
+  .pos { font-size:12.5px; color:var(--gris) }
+  .actions { display:flex; gap:8px; margin-top:10px }
+  .btn { flex:1; border:none; border-radius:9px; padding:10px; font-weight:700; font-size:14px; cursor:pointer }
+  .btn.prendre { background:var(--or); color:#1a1405 }
+  .btn.appel { background:#1d2a45; color:var(--texte); text-decoration:none; text-align:center }
+  .btn:disabled { background:#1d3b2e; color:var(--vert); cursor:default }
+  #carte { height:100% }
+  .leaflet-tile { filter:grayscale(.35) brightness(.75) contrast(1.05) }
+  #connexion { position:fixed; inset:0; display:grid; place-items:center; background:var(--nuit) }
+  #connexion form { width:360px; background:var(--panneau); border:1px solid var(--ligne); border-radius:16px; padding:28px }
+  #connexion h2 { font:600 22px Georgia, serif; margin:0 0 4px }
+  #connexion p { color:var(--gris); font-size:13.5px; margin:0 0 18px }
+  #connexion label { display:block; font-size:13px; color:var(--gris); margin:12px 0 5px }
+  #connexion input { width:100%; padding:11px; border-radius:9px; border:1px solid var(--ligne); background:#0b1220; color:var(--texte); font-size:15px }
+  #connexion .btn { width:100%; margin-top:18px }
+  #erreur { color:var(--rouge); font-size:13px; min-height:18px; margin-top:10px }
+  .note { position:fixed; bottom:10px; right:14px; font-size:11.5px; color:var(--gris); background:rgba(11,18,32,.85);
+          padding:5px 9px; border-radius:6px; z-index:500 }
+  .marqueur { width:22px; height:22px; border-radius:50%; background:var(--rouge); border:3px solid #fff;
+              box-shadow:0 0 0 6px rgba(226,92,92,.35) }
+  .marqueur.prise { background:var(--vert); box-shadow:0 0 0 6px rgba(76,195,138,.35) }
+</style>
+</head>
+<body>
+<header>
+  <div class="s">S</div>
+  <div><h1>Alertes Seeker</h1><div class="org" id="org">—</div></div>
+  <div class="droite">
+    <span id="mode"></span>
+    <span class="pastille"><i></i><span id="maj">connexion…</span></span>
+    <button class="lien" id="sortir" hidden>Se déconnecter</button>
+  </div>
+</header>
+<main>
+  <section id="liste"><h2>ALERTES EN COURS</h2><div id="cartes"></div></section>
+  <div id="carte"></div>
+</main>
+<div class="note">Seeker ne remplace pas le 112 ni le 101. Accès journalisé.</div>
+
+<div id="connexion" hidden>
+  <form id="formulaire">
+    <h2>Écran police</h2>
+    <p>Accès réservé aux agents autorisés.</p>
+    <label for="email">Adresse e-mail</label><input id="email" type="email" autocomplete="username" required>
+    <button class="btn prendre" type="submit" id="envoyer">Recevoir mon lien de connexion</button>
+    <p id="envoye" style="margin:14px 0 0;color:var(--texte)" hidden>Lien envoyé. Ouvrez l’e-mail sur cet ordinateur et cliquez sur le lien : l’écran s’ouvre directement. Pas de mot de passe.</p>
+    <div id="erreur"></div>
+  </form>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script type="module">
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+
+const SUPABASE_URL = 'https://sznrgcorgirmngcraggj.supabase.co';
+const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InN6bnJnY29yZ2lybW5nY3JhZ2dqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODQ2ODU3MDIsImV4cCI6MjEwMDI2MTcwMn0.vjZ5muRNNIR2gpv9ePNdV4uWMjWZn0lePiiG4XLTwl8';
+const DEMO = new URLSearchParams(location.search).has('demo');
+const $ = (id) => document.getElementById(id);
+
+const carte = L.map('carte', { zoomControl: true }).setView([50.7436, 3.2139], 13);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+  { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(carte);
+// Contour de la commune (OpenStreetMap, relation 1920616, simplifié) : la zone
+// où les alertes sont transmises.
+const CONTOUR = [[3.17858,50.75596],[3.18026,50.75526],[3.17956,50.75366],[3.18622,50.74716],[3.18558,50.74443],[3.18795,50.74021],[3.19203,50.73948],[3.20001,50.73456],[3.19853,50.7314],[3.19171,50.72774],[3.19123,50.72559],[3.19846,50.72051],[3.20613,50.72011],[3.20977,50.71747],[3.20848,50.71579],[3.20898,50.71323],[3.20494,50.71202],[3.20602,50.71139],[3.20902,50.71107],[3.21097,50.71336],[3.21857,50.71216],[3.2203,50.70991],[3.22734,50.71303],[3.23078,50.7121],[3.2356,50.71304],[3.23791,50.71126],[3.27681,50.71855],[3.2827,50.71666],[3.28543,50.71741],[3.28905,50.72092],[3.29098,50.72101],[3.30026,50.7153],[3.30191,50.71636],[3.30373,50.71441],[3.3057,50.71442],[3.30308,50.71807],[3.30795,50.71953],[3.31106,50.71854],[3.3161,50.72132],[3.31983,50.72047],[3.32352,50.72216],[3.32906,50.73083],[3.32314,50.73507],[3.32424,50.73645],[3.32257,50.73707],[3.3242,50.73868],[3.30558,50.75469],[3.29704,50.75292],[3.29478,50.75012],[3.29195,50.74937],[3.2887,50.74984],[3.28897,50.75171],[3.28379,50.75196],[3.26489,50.75062],[3.25254,50.75423],[3.24807,50.75745],[3.24059,50.75644],[3.23995,50.75801],[3.22766,50.76505],[3.22146,50.76496],[3.22057,50.76591],[3.21254,50.76173],[3.2054,50.76062],[3.19102,50.75556],[3.18522,50.7587],[3.18228,50.75569],[3.17858,50.75596]];
+L.polygon(CONTOUR.map(([lng, lat]) => [lat, lng]),
+  { color: '#b8860b', weight: 3, opacity: .95, fillColor: '#e4c77a', fillOpacity: .08, dashArray: '8 6', interactive: false })
+  .addTo(carte);
+addEventListener('load', () => carte.invalidateSize());
+addEventListener('resize', () => carte.invalidateSize());
+const marqueurs = new Map();
+let traces = null, choisie = null, dejaVues = new Set(), donnees = [];
+
+const echappe = (s) => String(s ?? '').replace(/[&<>"']/g, (c) =>
+  ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const duree = (iso) => {
+  const s = Math.max(0, Math.floor((Date.now() - new Date(iso)) / 1000));
+  return Math.floor(s / 60) + ' min ' + String(s % 60).padStart(2, '0') + ' s';
+};
+const heure = (iso) => new Date(iso).toLocaleTimeString('fr-BE', { hour: '2-digit', minute: '2-digit' });
+
+function bip() {
+  try {
+    const a = new AudioContext(), o = a.createOscillator(), g = a.createGain();
+    o.frequency.value = 880; o.connect(g); g.connect(a.destination);
+    g.gain.setValueAtTime(.25, a.currentTime); g.gain.exponentialRampToValueAtTime(.001, a.currentTime + .6);
+    o.start(); o.stop(a.currentTime + .6);
+  } catch (e) { /* son bloqué tant qu'on n'a pas cliqué */ }
+}
+
+function dessine() {
+  const zone = $('cartes');
+  if (!donnees.length) {
+    zone.innerHTML = '<div class="vide">Aucune alerte transmise pour le moment.<br>Cette page se met à jour toute seule.</div>';
+  } else {
+    zone.innerHTML = donnees.map((a) => {
+      const prise = !!a.taken_at;
+      const proches = (a.responders || []).filter((r) => !r.police);
+      const qui = prise
+        ? `<span class="p">✓ Pris en charge par ${echappe(a.taken_name)} à ${heure(a.taken_at)}</span>`
+        : '<b>Police :</b> pas encore pris en charge';
+      const procheTxt = proches.length
+        ? 'Proches qui interviennent : <b>' + proches.map((r) => echappe(r.name)).join(', ') + '</b>'
+        : 'Aucun proche n’intervient';
+      const motif = a.reason === 'proche'
+        ? '<span class="motif proche">Un proche a demandé la police</span>'
+        : '<span class="motif">Aucun proche n’a réagi à temps</span>';
+      const pos = a.pos_at ? `Dernière position à ${heure(a.pos_at)}` : 'Position en attente';
+      return `<div class="carte ${prise ? 'prise' : ''} ${choisie === a.alert_id ? 'sel' : ''}" data-id="${a.alert_id}">
+        <div class="haut"><span class="nom">${echappe(a.first_name)} ${echappe(a.last_name)}</span>
+          <span class="depuis" data-t="${a.started_at}">${duree(a.started_at)}</span></div>
+        <a class="tel" href="tel:${echappe(a.phone)}">${echappe(a.phone)}</a><br>${motif}
+        <div class="qui">${qui}<br>${procheTxt}</div>
+        <div class="pos">${pos} · alerte lancée à ${heure(a.started_at)}</div>
+        <div class="actions">
+          <a class="btn appel" href="tel:${echappe(a.phone)}">Appeler</a>
+          <button class="btn prendre" data-prendre="${a.alert_id}" ${prise ? 'disabled' : ''}>
+            ${prise ? 'Prise en charge ✓' : 'La police prend en charge'}</button>
+        </div></div>`;
+    }).join('');
+  }
+  const ids = new Set(donnees.map((a) => a.alert_id));
+  for (const [id, m] of marqueurs) if (!ids.has(id)) { carte.removeLayer(m); marqueurs.delete(id); }
+  for (const a of donnees) {
+    if (a.lat == null) continue;
+    const icone = L.divIcon({ className: '', html: `<div class="marqueur ${a.taken_at ? 'prise' : ''}"></div>`, iconSize: [22, 22] });
+    const m = marqueurs.get(a.alert_id);
+    if (m) { m.setLatLng([a.lat, a.lng]); m.setIcon(icone); }
+    else marqueurs.set(a.alert_id, L.marker([a.lat, a.lng], { icon: icone }).addTo(carte)
+      .bindTooltip(`${echappe(a.first_name)} ${echappe(a.last_name)}`).on('click', () => choisir(a.alert_id)));
+  }
+  if (!choisie && donnees.length) choisir(donnees[0].alert_id);
+}
+
+async function choisir(id) {
+  choisie = id;
+  document.querySelectorAll('.carte').forEach((c) => c.classList.toggle('sel', c.dataset.id === id));
+  const a = donnees.find((x) => x.alert_id === id);
+  const pts = DEMO ? demoTrace(a) : ((await sb.rpc('police_positions', { p_alert: id })).data || []);
+  if (traces) carte.removeLayer(traces);
+  const ll = pts.map((p) => [p.lat, p.lng]);
+  if (ll.length) {
+    traces = L.polyline(ll, { color: '#e4c77a', weight: 4, opacity: .85 }).addTo(carte);
+    carte.setView(ll[ll.length - 1], 16);
+  }
+}
+
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-prendre]');
+  if (b) {
+    e.stopPropagation();
+    b.disabled = true;
+    if (DEMO) {
+      const a = donnees.find((x) => x.alert_id === b.dataset.prendre);
+      a.taken_at = new Date().toISOString(); a.taken_name = 'Police de Mouscron';
+      a.responders.push({ name: 'Police de Mouscron', police: true });
+      return dessine();
+    }
+    const { error } = await sb.rpc('police_take_charge', { p_alert: b.dataset.prendre });
+    if (error) { alert('Échec : ' + error.message); b.disabled = false; }
+    return charge();
+  }
+  const c = e.target.closest('.carte');
+  if (c && !e.target.closest('a')) choisir(c.dataset.id);
+});
+
+setInterval(() => document.querySelectorAll('[data-t]').forEach((el) => { el.textContent = duree(el.dataset.t); }), 1000);
+
+// ------------------------------------------------------------ mode démonstration
+const T = (min) => new Date(Date.now() - min * 60000).toISOString();
+function demoTrace(a) {
+  const pts = [];
+  for (let i = 0; i < 12; i++) {
+    const k = (11 - i) / 11;
+    pts.push({ lat: a.lat - k * 0.0045, lng: a.lng - k * 0.0035 + Math.sin(k * 3) * 0.0012 });
+  }
+  return pts;
+}
+if (DEMO) {
+  $('mode').innerHTML = '<span class="demo">DÉMONSTRATION · données fictives</span>';
+  $('org').textContent = 'Police de Mouscron';
+  $('maj').textContent = 'à jour';
+  donnees = [
+    { alert_id: 'd1', first_name: 'Camille', last_name: 'Exemple', phone: '0470 00 00 01', started_at: T(3.4),
+      lat: 50.7447, lng: 3.2163, pos_at: T(0.1), reason: 'sans_reponse', taken_at: null, responders: [] },
+    { alert_id: 'd2', first_name: 'Lucas', last_name: 'Fictif', phone: '0470 00 00 02', started_at: T(6.2),
+      lat: 50.7356, lng: 3.2289, pos_at: T(0.2), reason: 'proche', taken_at: null,
+      responders: [{ name: 'Sophie (maman)' }] },
+    { alert_id: 'd3', first_name: 'Nadia', last_name: 'Modèle', phone: '0470 00 00 03', started_at: T(11),
+      lat: 50.7505, lng: 3.2012, pos_at: T(0.3), reason: 'sans_reponse', taken_at: T(7), taken_name: 'Police de Mouscron',
+      responders: [{ name: 'Police de Mouscron', police: true }, { name: 'Karim (frère)' }] },
+  ];
+  dessine();
+}
+
+// ------------------------------------------------------------ mode réel
+const sb = DEMO ? null : createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+async function charge() {
+  const { data, error } = await sb.rpc('police_alerts');
+  if (error) { $('maj').textContent = 'erreur : ' + error.message; return; }
+  const nouvelles = data.filter((a) => !dejaVues.has(a.alert_id));
+  if (dejaVues.size && nouvelles.length) bip();
+  nouvelles.forEach((a) => dejaVues.add(a.alert_id));
+  donnees = data;
+  $('maj').textContent = 'à jour ' + new Date().toLocaleTimeString('fr-BE');
+  dessine();
+}
+async function demarre() {
+  const { data, error } = await sb.rpc('police_me');
+  if (error || !data?.length) {
+    $('connexion').hidden = false;
+    $('erreur').textContent = error ? 'Ce compte n’a pas accès à l’écran police.' : '';
+    return;
+  }
+  $('connexion').hidden = true; $('sortir').hidden = false;
+  $('org').textContent = data[0].org_name + (data[0].display_name ? ' · ' + data[0].display_name : '');
+  await charge();
+  setInterval(charge, 5000);
+}
+if (!DEMO) {
+  $('formulaire').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    $('erreur').textContent = '';
+    $('envoyer').disabled = true;
+    // Connexion par lien e-mail (pas de mot de passe). shouldCreateUser:false :
+    // seuls les comptes créés par Seeker peuvent recevoir un lien.
+    const { error } = await sb.auth.signInWithOtp({ email: $('email').value.trim(),
+      options: { shouldCreateUser: false, emailRedirectTo: location.origin + location.pathname } });
+    $('envoyer').disabled = false;
+    if (error) { $('erreur').textContent = 'Adresse non autorisée ou envoi impossible. Réessayez dans une minute.'; return; }
+    $('envoye').hidden = false;
+  });
+  let lance = false;
+  sb.auth.onAuthStateChange((evt, session) => {
+    if (session && !lance && evt === 'SIGNED_IN') { lance = true; demarre(); }
+  });
+  $('sortir').addEventListener('click', async () => { await sb.auth.signOut(); location.reload(); });
+  const { data: { session } } = await sb.auth.getSession();
+  if (session) { if (!lance) { lance = true; demarre(); } } else $('connexion').hidden = false;
+}
+</script>
+</body>
+</html>
