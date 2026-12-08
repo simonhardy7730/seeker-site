@@ -49,6 +49,11 @@
   .btn.prendre { background:var(--or); color:#1a1405 }
   .btn.appel { background:#1d2a45; color:var(--texte); text-decoration:none; text-align:center }
   .btn:disabled { background:#1d3b2e; color:var(--vert); cursor:default }
+  .route { display:flex; gap:8px; margin-top:8px }
+  .route a, .route button { flex:1; border-radius:9px; padding:9px 6px; font-weight:700; font-size:13px; text-align:center;
+           text-decoration:none; cursor:pointer; border:1px solid var(--ligne); background:#0f1a2e; color:var(--texte) }
+  .route a:hover, .route button:hover { border-color:var(--or) }
+  .coords { font:12px ui-monospace, Consolas, monospace; color:var(--gris); margin-top:6px }
   #carte { height:100% }
   .leaflet-tile { filter:grayscale(.35) brightness(.75) contrast(1.05) }
   #connexion { position:fixed; inset:0; z-index:5000; display:grid; place-items:center; background:var(--nuit) }
@@ -151,6 +156,12 @@ function dessine() {
         ? '<span class="motif proche">Un proche a demandé la police</span>'
         : '<span class="motif">Aucun proche n’a réagi à temps</span>';
       const pos = a.pos_at ? `Dernière position à ${heure(a.pos_at)}` : 'Position en attente';
+      const ll = a.lat != null && a.lng != null ? `${(+a.lat).toFixed(6)},${(+a.lng).toFixed(6)}` : null;
+      const route = ll ? `<div class="route">
+          <a href="https://www.google.com/maps/dir/?api=1&destination=${ll}&travelmode=driving" target="_blank" rel="noopener">🗺️ Google Maps</a>
+          <a href="https://waze.com/ul?ll=${ll}&navigate=yes" target="_blank" rel="noopener">🚓 Waze</a>
+          <button type="button" data-copier="${ll}">📋 Coordonnées</button>
+        </div><div class="coords">GPS : ${ll}</div>` : '';
       return `<div class="carte ${prise ? 'prise' : ''} ${choisie === a.alert_id ? 'sel' : ''}" data-id="${a.alert_id}">
         <div class="haut"><span class="nom">${echappe(a.first_name)} ${echappe(a.last_name)}</span>
           <span class="depuis" data-t="${a.started_at}">${duree(a.started_at)}</span></div>
@@ -161,7 +172,7 @@ function dessine() {
           <a class="btn appel" href="tel:${echappe(a.phone)}">Appeler</a>
           <button class="btn prendre" data-prendre="${a.alert_id}" ${prise ? 'disabled' : ''}>
             ${prise ? 'Prise en charge ✓' : 'La police prend en charge'}</button>
-        </div></div>`;
+        </div>${route}</div>`;
     }).join('');
   }
   const ids = new Set(donnees.map((a) => a.alert_id));
@@ -191,6 +202,12 @@ async function choisir(id) {
 }
 
 document.addEventListener('click', async (e) => {
+  const cp = e.target.closest('[data-copier]');
+  if (cp) {
+    e.stopPropagation();
+    try { await navigator.clipboard.writeText(cp.dataset.copier); cp.textContent = '✓ Copié'; } catch { cp.textContent = cp.dataset.copier; }
+    return;
+  }
   const b = e.target.closest('[data-prendre]');
   if (b) {
     e.stopPropagation();
